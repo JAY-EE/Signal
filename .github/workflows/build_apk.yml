@@ -36,6 +36,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
+          Path("gradle.properties").write_text("android.useAndroidX=true\norg.gradle.jvmargs=-Xmx2048m\n")
+
           Path("settings.gradle").write_text('rootProject.name = "The Signal"\ninclude(":app")\n')
 
           Path("build.gradle").write_text("""buildscript {

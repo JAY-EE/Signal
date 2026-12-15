@@ -32,6 +32,202 @@ jobs:
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" \
             "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Ensure Android project files exist at repo root
+        run: |
+          if [ ! -f "settings.gradle" ]; then
+            if [ -f "The_Signal_Android/settings.gradle" ]; then
+              cp -r The_Signal_Android/. .
+            fi
+          fi
+          if [ ! -f "settings.gradle" ]; then
+            mkdir -p app/src/main/java/com/thesignal/app app/src/main/res/values app/src/main/assets
+            cat > settings.gradle <<'EOF'
+rootProject.name = "The Signal"
+include ':app'
+EOF
+            cat > build.gradle <<'EOF'
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.5.2'
+    }
+}
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+EOF
+            cat > app/build.gradle <<'EOF'
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'com.thesignal.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.thesignal.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 4
+        versionName "4.0"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}
+EOF
+            cat > app/src/main/AndroidManifest.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <application
+        android:label="The Signal"
+        android:theme="@style/Theme.TheSignal"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+EOF
+            cat > app/src/main/res/values/styles.xml <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TheSignal" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">#101d2b</item>
+        <item name="colorPrimaryDark">#101d2b</item>
+        <item name="colorAccent">#d96842</item>
+    </style>
+</resources>
+EOF
+            cat > app/src/main/java/com/thesignal/app/MainActivity.java <<'EOF'
+package com.thesignal.app;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import androidx.appcompat.app.AppCompatActivity;
+
+public class MainActivity extends AppCompatActivity {
+    private WebView webView;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        webView = new WebView(this);
+        setContentView(webView);
+
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri != null && ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+}
+EOF
+            cat > app/src/main/assets/index.html <<'EOF'
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Signal — Daily Letter</title>
+  <style>
+    body { margin:0; font-family:sans-serif; background:#f4f3ef; color:#142333; }
+    header { background:#101d2b; color:#fff; padding:16px; display:flex; justify-content:space-between; align-items:center; }
+    button { background:#d96842; color:#fff; border:0; border-radius:6px; padding:8px 14px; font-weight:700; }
+    main { max-width:780px; margin:0 auto; padding:14px; }
+    .card { background:#fffefa; border:1px solid #e3e0d7; border-radius:8px; padding:14px; margin-bottom:12px; }
+    .cat { font-size:11px; font-weight:700; color:#d96842; text-transform:uppercase; }
+    a { color:#142333; font-family:Georgia,serif; font-size:17px; font-weight:700; text-decoration:none; display:block; margin:6px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>THE SIGNAL.</strong>
+    <button onclick="syncFeeds()">Sync</button>
+  </header>
+  <main id="list">Loading stories…</main>
+  <script>
+    const FEEDS = [
+      { name: "Inc42", url: "https://inc42.com/feed/", cat: "India & Startups" },
+      { name: "YourStory", url: "https://yourstory.com/feed", cat: "India & Startups" },
+      { name: "The Hindu Tech", url: "https://www.thehindu.com/sci-tech/technology/feeder/default.rss", cat: "India & Startups" },
+      { name: "OpenAI News", url: "https://openai.com/news/rss.xml", cat: "AI & Computing" },
+      { name: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/index", cat: "Technology" },
+      { name: "IEEE Spectrum", url: "https://spectrum.ieee.org/feed", cat: "Hardware & Chips" },
+      { name: "Quanta Magazine", url: "https://www.quantamagazine.org/feed/", cat: "Science & Research" }
+    ];
+    async function syncFeeds() {
+      const box = document.getElementById("list");
+      box.innerHTML = "<div class='card'>Fetching latest tech, AI, science & Indian startup stories…</div>";
+      const out = [];
+      for (const f of FEEDS) {
+        try {
+          const txt = await (await fetch(f.url)).text();
+          const doc = new DOMParser().parseFromString(txt, "text/xml");
+          [...doc.querySelectorAll("item, entry")].slice(0, 5).forEach((el) => {
+            const title = (el.querySelector("title")?.textContent || "").trim();
+            const link = (el.querySelector("link")?.getAttribute("href") || el.querySelector("link")?.textContent || "").trim();
+            if (title && link.startsWith("http")) out.push({ title, link, source: f.name, cat: f.cat });
+          });
+        } catch (_) {}
+      }
+      box.innerHTML = out.length
+        ? out.map((s) => `<div class='card'><div class='cat'>${s.cat} · ${s.source}</div><a href='${s.link}' target='_blank'>${s.title}</a></div>`).join("")
+        : "<div class='card'>No stories loaded. Check network access and tap Sync.</div>";
+    }
+    syncFeeds();
+  </script>
+</body>
+</html>
+EOF
+          fi
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 

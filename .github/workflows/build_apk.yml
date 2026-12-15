@@ -2,26 +2,32 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         run: |
+          set -e
           SDK_ROOT="/usr/local/lib/android/sdk"
           mkdir -p "$SDK_ROOT/cmdline-tools"
           if [ ! -d "$SDK_ROOT/cmdline-tools/latest" ]; then
@@ -29,30 +35,25 @@ jobs:
             unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools_tmp
             mv /tmp/cmdtools_tmp/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
           fi
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" \
-            "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Ensure Android project files exist at repo root
+      - name: Prepare Android project
         run: |
-          if [ ! -f "settings.gradle" ]; then
-            if [ -f "The_Signal_Android/settings.gradle" ]; then
-              cp -r The_Signal_Android/. .
-            fi
+          set -e
+          if [ ! -f "settings.gradle" ] && [ -f "The_Signal_Android/settings.gradle" ]; then
+            cp -r The_Signal_Android/. .
           fi
           if [ ! -f "settings.gradle" ]; then
             mkdir -p app/src/main/java/com/thesignal/app app/src/main/res/values app/src/main/assets
-            cat > settings.gradle <<'EOF'
-rootProject.name = "The Signal"
-include ':app'
-EOF
-            cat > build.gradle <<'EOF'
+            printf 'rootProject.name = "The Signal"\ninclude ":app"\n' > settings.gradle
+            cat << 'EOF' > build.gradle
 buildscript {
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.5.2'
+        classpath "com.android.tools.build:gradle:8.5.2"
     }
 }
 allprojects {
@@ -62,12 +63,12 @@ allprojects {
     }
 }
 EOF
-            cat > app/build.gradle <<'EOF'
+            cat << 'EOF' > app/build.gradle
 plugins {
-    id 'com.android.application'
+    id "com.android.application"
 }
 android {
-    namespace 'com.thesignal.app'
+    namespace "com.thesignal.app"
     compileSdk 34
     defaultConfig {
         applicationId "com.thesignal.app"
@@ -82,10 +83,10 @@ android {
     }
 }
 dependencies {
-    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation "androidx.appcompat:appcompat:1.7.0"
 }
 EOF
-            cat > app/src/main/AndroidManifest.xml <<'EOF'
+            cat << 'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
@@ -106,7 +107,7 @@ EOF
     </application>
 </manifest>
 EOF
-            cat > app/src/main/res/values/styles.xml <<'EOF'
+            cat << 'EOF' > app/src/main/res/values/styles.xml
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.TheSignal" parent="Theme.AppCompat.DayNight.NoActionBar">
@@ -116,7 +117,7 @@ EOF
     </style>
 </resources>
 EOF
-            cat > app/src/main/java/com/thesignal/app/MainActivity.java <<'EOF'
+            cat << 'EOF' > app/src/main/java/com/thesignal/app/MainActivity.java
 package com.thesignal.app;
 
 import android.content.Intent;
@@ -169,7 +170,7 @@ public class MainActivity extends AppCompatActivity {
     }
 }
 EOF
-            cat > app/src/main/assets/index.html <<'EOF'
+            cat << 'EOF' > app/src/main/assets/index.html
 <!doctype html>
 <html lang="en">
 <head>
@@ -231,7 +232,8 @@ EOF
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: TheSignal-APK
           path: app/build/outputs/apk/debug/app-debug.apk

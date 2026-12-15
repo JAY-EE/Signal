@@ -20,9 +20,9 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Install Android SDK packages
+      - name: Setup Android SDK
         run: |
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDK_ROOT="/usr/local/lib/android/sdk"
           mkdir -p "$SDK_ROOT/cmdline-tools"
           if [ ! -d "$SDK_ROOT/cmdline-tools/latest" ]; then
             curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-12266719_latest.zip -o /tmp/cmdtools.zip
